@@ -51,19 +51,19 @@ storage.mode(counts) <- "integer"
 coldata <- read.delim(opt$coldata, colClasses = c(sample = "character", condition = "character"))
 coldata <- coldata[match(colnames(counts), coldata$sample), , drop = FALSE]
 if (anyNA(coldata$sample)) stop("Count columns and coldata samples do not match")
-if (!all(coldata$condition %in% c("WT", "snf2"))) stop("Unexpected condition labels")
-coldata$condition <- factor(coldata$condition, levels = c("WT", "snf2"))
+if (!all(coldata$condition %in% c("control", "case"))) stop("Unexpected condition labels")
+coldata$condition <- factor(coldata$condition, levels = c("control", "case"))
 rownames(coldata) <- coldata$sample
 design <- model.matrix(~ condition, data = coldata)
 
 # --- methods -----------------------------------------------------------------
 # Same settings as the entrypoints in sta426_de; keep the two in step.
-# Each returns a data.frame with gene, logFC (log2 snf2 / WT) and padj (BH).
+# Each returns a data.frame with gene, logFC (log2 case / control) and padj (BH).
 
 run_deseq2 <- function() {
   dds <- DESeqDataSetFromMatrix(counts, coldata, design = ~ condition)
   dds <- DESeq(dds, quiet = TRUE)
-  r <- results(dds, contrast = c("condition", "snf2", "WT"), alpha = 0.05)
+  r <- results(dds, contrast = c("condition", "case", "control"), alpha = 0.05)
   data.frame(gene = rownames(r), logFC = r$log2FoldChange, padj = r$padj)
 }
 
@@ -86,10 +86,10 @@ run_limma_voom <- function() {
 
 run_wilcoxon <- function() {
   lcpm <- cpm(y, log = TRUE, prior.count = 2)
-  is_ko <- coldata$condition == "snf2"
-  p <- apply(lcpm, 1, function(x) suppressWarnings(wilcox.test(x[is_ko], x[!is_ko])$p.value))
+  is_case <- coldata$condition == "case"
+  p <- apply(lcpm, 1, function(x) suppressWarnings(wilcox.test(x[is_case], x[!is_case])$p.value))
   data.frame(gene = rownames(lcpm),
-             logFC = rowMeans(lcpm[, is_ko, drop = FALSE]) - rowMeans(lcpm[, !is_ko, drop = FALSE]),
+             logFC = rowMeans(lcpm[, is_case, drop = FALSE]) - rowMeans(lcpm[, !is_case, drop = FALSE]),
              padj = p.adjust(p, method = "BH"))
 }
 
@@ -114,8 +114,8 @@ truth <- data.frame(
 write.table(truth, output_path(opt, "truth.table", "truth.tsv"),
             sep = "\t", quote = FALSE, row.names = FALSE, na = "NA")
 
-message(sprintf("%s: %d WT vs %d snf2; padj < %g per method: %s", opt$name,
-                sum(coldata$condition == "WT"), sum(coldata$condition == "snf2"), ALPHA,
+message(sprintf("%s: %d control vs %d case; padj < %g per method: %s", opt$name,
+                sum(coldata$condition == "control"), sum(coldata$condition == "case"), ALPHA,
                 paste(names(res), colSums(padj < ALPHA, na.rm = TRUE), sep = " ", collapse = ", ")))
 message(sprintf("reference set: %d of %d genes DE (>= %d of %d methods)",
                 sum(truth$is_DE), nrow(truth), MIN_METHODS, length(res)))
